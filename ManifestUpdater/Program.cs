@@ -121,8 +121,25 @@ foreach (var manifest in internalManifest)
           await nexusFactory.CreateModsInquirer().GetModChangelogs("warhammer40kroguetrader", modID);
         var mod = await nexusFactory.CreateModFilesInquirer().GetModFilesAsync("warhammer40kroguetrader", modID);
 
-        var latestVersion = ModVersion.Parse(nexusMod.Version);
-        var latestFileID = mod.ModFiles.Where(f => f.Category == NexusModFileCategory.Main).Last().FileId;
+        var mainFiles = mod.ModFiles.Where(f => f.Category == NexusModFileCategory.Main).ToList();
+        if (mainFiles.Count == 0)
+          throw new InvalidOperationException($"No main files found on Nexus for mod {modID}");
+
+        // Use the newest main file by upload time; list order is not guaranteed to be chronological.
+        var latestFile = mainFiles.OrderByDescending(f => f.UploadedTimestamp).First();
+        var latestFileID = latestFile.FileId;
+
+        // The mod page's version field is often not bumped when a new file is uploaded, so prefer the
+        // file versions. Take the highest across all main files, so a re-upload of a minor extra main
+        // file (e.g. a settings file at 1.0) can't pull the version down. Some authors put a bare
+        // counter in the file version (e.g. "7"), so only count dotted versions; if none qualify,
+        // fall back to the page version.
+        var fileVersions = mainFiles
+          .Where(f => f.Version?.Contains('.') == true)
+          .Select(f => ModVersion.Parse(f.Version))
+          .Where(v => v.Valid)
+          .ToList();
+        var latestVersion = fileVersions.Count > 0 ? fileVersions.Max() : ModVersion.Parse(nexusMod.Version);
         var downloadUrl =
           @"https://www.nexusmods.com/warhammer40kroguetrader/mods/" + modID + @"?tab=files&file_id=" + latestFileID;
 
@@ -139,7 +156,8 @@ foreach (var manifest in internalManifest)
 
         var latestRelease = new Release(latestVersion, downloadUrl);
 
-        var lastUpdated = nexusMod.UpdatedTime.DateTime;
+        // When the latest file was uploaded, not when the mod page was last edited.
+        var lastUpdated = latestFile.UploadedTime.DateTime;
         var newManifest =
           new ModManifest(
             manifest,

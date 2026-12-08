@@ -101,7 +101,10 @@ namespace ModFinder.Mod
           var client = NexusModsFactory.New(key, "Modfinder", Main.ProductVersion); 
           var filesInquirer = client.CreateModFilesInquirer();
           var files = await filesInquirer.GetModFilesAsync(game, viewModel.Manifest.Service.Nexus.ModID);
-          var mostRecent = files.ModFiles.Where(f => f.Category == NexusModFileCategory.Main).Last();
+          var mostRecent = files.ModFiles
+            .Where(f => f.Category == NexusModFileCategory.Main)
+            .OrderByDescending(f => f.UploadedTimestamp)
+            .First();
           var links = await filesInquirer.GetModFileDownloadLinksAsync(game, viewModel.Manifest.Service.Nexus.ModID, mostRecent.FileId);
           url = links.First().Uri.ToString();
         }
